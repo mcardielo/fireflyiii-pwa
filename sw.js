@@ -1,4 +1,4 @@
-const CACHE_NAME = 'firefly-pwa-v2.44';
+const CACHE_NAME = 'firefly-pwa-v2.46';
 const ASSETS_TO_CACHE = [
     './',
     'index.html',
@@ -80,11 +80,7 @@ async function cacheFirstNavigation(request) {
  */
 async function cacheAllTolerant(cache, assets) {
     const results = await Promise.allSettled(
-        assets.map(url =>
-            cache.add(url).catch(err => {
-                console.warn('[SW] No se pudo cachear:', url, err.message);
-            })
-        )
+        assets.map(url => cache.add(url))
     );
     const failed = results.filter(r => r.status === 'rejected');
     if (failed.length > 0) {
@@ -139,7 +135,7 @@ self.addEventListener('fetch', (event) => {
     const requestUrl = new URL(event.request.url);
 
     // ── Firefly III API: siempre va por red ──
-    if (requestUrl.pathname.startsWith('/api/v1')) {
+    if (/\/api\/v1(\/|$)/.test(requestUrl.pathname)) {
         event.respondWith(
             fetch(event.request).catch(() => {
                 return new Response(
@@ -156,6 +152,10 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(cacheFirstNavigation(event.request));
         return;
     }
+
+    // ── No interceptar: no-GET (la Cache API solo acepta GET) ni cross-origin ──
+    if (event.request.method !== 'GET') return;
+    if (requestUrl.origin !== self.location.origin) return;
 
     // ── Assets estáticos: Cache First + timeout de red ──
     event.respondWith(

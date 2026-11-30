@@ -36,6 +36,7 @@
         var controller = null;
         var timeoutId = null;
         var timedOut = false;
+        var lastXhr = null;
 
         // Timeout via AbortController
         if (typeof AbortController !== 'undefined') {
@@ -99,6 +100,7 @@
                     }
                     var err = new Error('HTTP ' + response.status);
                     err.xhr = xhrLike;
+                    err.errorNotified = true;
                     err.status = response.status;
                     err.responseJSON = data;
                     throw err;
@@ -113,9 +115,9 @@
             if (timeoutId) clearTimeout(timeoutId);
 
             // Timeout or network error
-            var xhrLike = err.xhr;
-            if (!xhrLike) {
-                xhrLike = {
+            lastXhr = err.xhr;
+            if (!lastXhr) {
+                lastXhr = {
                     status: 0,
                     statusText: timedOut ? 'timeout' : 'network error',
                     responseJSON: null,
@@ -123,16 +125,21 @@
                 };
             }
             var textStatus = timedOut ? 'timeout' : 'error';
-            if (opts.error) {
-                opts.error(xhrLike, textStatus, err);
+            if (opts.error && !err.errorNotified) {
+                opts.error(lastXhr, textStatus, err);
+            }
+            // Ensure complete callback is always called for error cases
+            if (opts.complete) {
+                opts.complete(lastXhr);
             }
             throw err;
         }).then(function(data) {
             if (opts.complete) {
-                opts.complete(xhrLike || { status: 200 });
+                opts.complete(lastXhr || { status: 200 });
             }
             return data;
         }, function(err) {
+            // Ensure complete callback is called even when promise rejects
             if (opts.complete) {
                 opts.complete({ status: 0 });
             }

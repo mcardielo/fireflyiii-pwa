@@ -638,6 +638,7 @@
             try {
                 await sendTransaction(item);
                 successfulSends++;
+                delete item._lastError;
             } catch (e) {
                 // Errores de autenticación: conservar en la cola y cortar el loop.
                 // Cuando el usuario actualice el token en Config, se reintentarán.
@@ -722,8 +723,13 @@
                     // Siempre actualizar el badge — si estaba en 'checking' (por visibilitychange,
                     // BACKGROUND_SYNC, etc.) necesita restaurarse a 'online'.
                     window.FFPWA.updateStatus('online');
-                    if (wasDown) {
-                        console.log('[HEALTH] ✅ Servidor Firefly disponible de nuevo.');
+                    const hasPending = getQueue().length > 0;
+                    if (wasDown || hasPending) {
+                        if (wasDown) {
+                            console.log('[HEALTH] ✅ Servidor Firefly disponible de nuevo.');
+                        } else {
+                            console.log('[HEALTH] Reintentando cola pendiente.');
+                        }
                         syncQueue();
                     }
                     // Si la cola está vacía, no necesitamos seguir monitoreando

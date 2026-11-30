@@ -71,7 +71,7 @@
     // Escribe/borra en IDB. Devuelve una Promise que resuelve cuando la transacción
     // termina (nunca rechaza: en error se resuelve y loguea para degradar en silencio).
     function persist(key, value) {
-        if (!db) return Promise.resolve();
+        if (!db) return Promise.resolve(false);
         return new Promise(function(resolve) {
             try {
                 var tx = db.transaction(STORE_NAME, 'readwrite');
@@ -81,12 +81,12 @@
                 } else {
                     store.put(value, key);
                 }
-                tx.oncomplete = function() { resolve(); };
-                tx.onerror = function() { resolve(); };
-                tx.onabort = function() { resolve(); };
+                tx.oncomplete = function() { resolve(true); };
+                tx.onerror = function() { resolve(false); };
+                tx.onabort = function() { resolve(false); };
             } catch (e) {
                 console.warn('[storage] Error persistiendo', key, e);
-                resolve();
+                resolve(false);
             }
         });
     }
@@ -128,7 +128,11 @@
                 // Copiar a IDB y SOLO borrar localStorage si la escritura terminó bien.
                 memory[key] = lsVal;
                 pending.push(
-                    persist(key, lsVal).then(function() {
+                    persist(key, lsVal).then(function(ok) {
+                        if (!ok) {
+                            console.warn('[storage] Migración no confirmada, se conserva localStorage:', key);
+                            return;
+                        }
                         try { localStorage.removeItem(key); } catch (e) {}
                     })
                 );
