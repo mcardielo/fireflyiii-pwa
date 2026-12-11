@@ -97,6 +97,12 @@
                 badge.classList.remove('text-ios-green', 'bg-ios-green-bg', 'text-ios-orange', 'bg-ios-orange-bg');
                 badge.classList.add('text-ios-red', 'bg-ios-orange-bg');
                 badge.textContent = t('nav.server_down', '🔶 Servidor no disponible');
+            } else if (state === 'auth_error') {
+                // Token inválido o expirado: el servidor responde, no está caído.
+                // Se distingue para no confundir al usuario ni disparar resyncs.
+                badge.classList.remove('text-ios-green', 'bg-ios-green-bg', 'text-ios-red');
+                badge.classList.add('text-ios-orange', 'bg-ios-orange-bg');
+                badge.textContent = t('nav.auth_error', '🔑 Token inválido');
             } else if (state === 'checking') {
                 badge.classList.remove('text-ios-green', 'bg-ios-green-bg', 'text-ios-red');
                 badge.classList.add('text-ios-orange', 'bg-ios-orange-bg');

@@ -18,13 +18,15 @@
     /**
      * Muestra un toast temporal estilo, fixed overlay, sin afectar el layout.
      * @param {string} message - Texto del mensaje
-     * @param {string} type - 'success' | 'warning' | 'error'
+     * @param {string} type - 'success' | 'warning' | 'error' | 'info'
+     * @param {string} [icon] - Nombre en window.Icons; si falta se deriva de type
      */
-    function showStatusMessage(message, type) {
+    function showStatusMessage(message, type, icon) {
         const status = document.getElementById('status-message');
 
         // Cancelar timeout y animación previos
         if (window.FFPWA._statusTimeout) clearTimeout(window.FFPWA._statusTimeout);
+        if (window.FFPWA._statusDoneTimeout) clearTimeout(window.FFPWA._statusDoneTimeout);
 
         if (!status) return;
 
@@ -39,13 +41,33 @@
         } else {
             status.classList.add('error');
         }
-        status.textContent = message;
+
+        // Icono (Lucide) + texto. El texto va por textContent: sin HTML.
+        var iconName = icon || (type === 'success' ? 'circleCheck'
+            : type === 'warning' ? 'triangleAlert'
+            : type === 'info' ? 'info'
+            : 'circleAlert');
+        var svg = (window.Icons && window.Icons[iconName]) || '';
+        status.textContent = '';
+        if (svg) {
+            var iconWrap = document.createElement('span');
+            iconWrap.className = 'status-icon';
+            iconWrap.innerHTML = svg;
+            status.appendChild(iconWrap);
+        }
+        var textWrap = document.createElement('span');
+        textWrap.className = 'status-text';
+        textWrap.textContent = message;
+        status.appendChild(textWrap);
 
         // Auto-ocultar: primero animar hacia arriba, luego display:none
         const delay = type === 'success' ? 5000 : 8000;
         window.FFPWA._statusTimeout = setTimeout(function() {
             status.classList.add('hidden'); // dispara la animación de salida
-            setTimeout(function() {
+            // El segundo paso va guardado y cancelable: si llega otro toast
+            // antes de que pasen 360 ms, este timer ya no debe añadir
+            // ios-status-done al nuevo mensaje (lo dejaba invisible para siempre).
+            window.FFPWA._statusDoneTimeout = setTimeout(function() {
                 status.classList.add('ios-status-done');
             }, 360);
         }, delay);
@@ -132,15 +154,17 @@
     }
 
     /**
-     * Devuelve la fecha/hora de la transacción.
-     * Si los campos fecha/hora están visibles y tienen valor, usa esos.
-     * Si no, usa la fecha/hora actual.
+     * Devuelve la fecha/hora de la transacción en ISO 8601 UTC.
      */
     function getTransactionDate() {
         var dateEl = document.getElementById('tx-date');
         var timeEl = document.getElementById('tx-time');
         if (dateEl && dateEl.value && timeEl && timeEl.value) {
-            return dateEl.value + 'T' + timeEl.value + ':00';
+            // new Date('YYYY-MM-DDTHH:mm') interpreta como hora local del navegador.
+            var local = new Date(dateEl.value + 'T' + timeEl.value + ':00');
+            if (!isNaN(local.getTime())) {
+                return local.toISOString();
+            }
         }
         return new Date().toISOString();
     }
@@ -454,13 +478,14 @@
     /**
      * Agrega una transacción a la cola de sincronización offline.
      * Asigna un _queueId único para dedupe (evita duplicación por retries).
+     * @returns {boolean} true si se encoló, false si la cola estaba llena.
      */
     function queueTransaction(payload) {
         let queue = getQueue();
         if (queue.length >= MAX_QUEUE_SIZE) {
             console.warn('⚠️ Cola llena (' + MAX_QUEUE_SIZE + '). No se puede encolar más.');
-            showStatusMessage('❌ ' + __('sync.queue_full'), 'error');
-            return;
+            showStatusMessage(__('sync.queue_full'), 'error');
+            return false;
         }
         // ID único para dedupe: si el mismo payload ya está en cola, no encolar de nuevo
         payload._queueId = Date.now() + '-' + Math.random().toString(36).substr(2, 9);
@@ -468,7 +493,9 @@
         window.FFPWA.storage.set(QUEUE_STORAGE_KEY, JSON.stringify(queue));
         console.log(`🟡 Transacción encolada (_queueId: ${payload._queueId}). Cola actual: ${queue.length} ítems.`);
 
-        showStatusMessage('💾 ' + __('sync.queued'), 'warning');
+        if (!navigator.onLine) {
+            showStatusMessage(__('sync.queued'), 'warning', 'save');
+        }
 
         // Registrar Background Sync si el navegador lo soporta
         if ('serviceWorker' in navigator && 'SyncManager' in window) {
@@ -478,6 +505,7 @@
                     .catch(err => console.warn('⚠️ Fallo al registrar sync:', err));
             });
         }
+        return true;
     }
 
     /**
@@ -499,6 +527,27 @@
     }
 
     /**
+     * Actualiza un item de la cola por su _queueId, releyendo el storage al momento
+     * en vez de escribir un array calculado antes de un await. Devuelve la cola
+     * resultante (o null si el item ya no existe).
+     */
+    function updateQueueItem(item) {
+        if (!item || !item._queueId) return null;
+        var queue = getQueue();
+        var found = false;
+        for (var i = 0; i < queue.length; i++) {
+            if (queue[i]._queueId === item._queueId) {
+                queue[i] = item;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return null;
+        window.FFPWA.storage.set(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+        return queue;
+    }
+
+    /**
      * Elimina un item de la cola por su _queueId.
      * Si la cola queda vacía, detiene el health check.
      */
@@ -515,11 +564,43 @@
     }
 
     /**
-     * Carga un payload de la cola en el formulario de registro.
-     * Usado por "Editar" en Config para corregir una tx que falló al sincronizar.
+     * Igual que removeQueueItem pero sin tocar el health check.
+     */
+    function removeQueueItemSilently(queueId) {
+        var queue = getQueue();
+        var next = queue.filter(function(item) {
+            return item._queueId !== queueId;
+        });
+        window.FFPWA.storage.set(QUEUE_STORAGE_KEY, JSON.stringify(next));
+        return next;
+    }
+
+    /* ── Edición de transacción atorada ── */
+
+    /**
+     * Elimina el item de la cola que se estaba editando, tras guardar con éxito.
+     * Se llama desde handleTransactionSubmit después de encolar la versión corregida.
+     */
+    function clearEditingQueueItem() {
+        var editingId = window.FFPWA._editingQueueId;
+        window.FFPWA._editingQueueId = null;
+        if (!editingId) return;
+        removeQueueItem(editingId);
+    }
+    window.FFPWA.clearEditingQueueItem = clearEditingQueueItem;
+
+    /**
+     * Carga una transacción atorada en el formulario de registro ("Editar" en Config).
+     *
+     * NO se saca de la cola hasta que el envío se confirme (handleTransactionSubmit
+     * elimina el item viejo por _editingQueueId cuando encola la versión corregida).
+     * Así, si el usuario descarta o cierra la app, la transacción sigue en la cola.
      */
     function loadTransactionIntoForm(payload) {
         if (!payload) return;
+
+        // Marca el item original: al guardar, se reemplazará en vez de duplicar.
+        window.FFPWA._editingQueueId = payload._queueId || null;
 
         // El payload encolado es el objeto completo que manda al API:
         // { error_if_duplicate_hash, apply_rules, transactions: [split, ...] }.
@@ -615,9 +696,10 @@
         }
 
         isSyncing = true;
-        showStatusMessage('🔄 ' + __('sync.progress', { count: queue.length }), 'warning');
+        if (queue.length > 1) {
+            showStatusMessage(__('sync.progress', { count: queue.length }), 'info', 'refreshCw');
+        }
 
-        const remaining = [];
         const sentIds = new Set(); // Track de _queueIds ya enviados en esta ejecución
         let successfulSends = 0;
         let failedSends = 0;
@@ -639,35 +721,29 @@
                 await sendTransaction(item);
                 successfulSends++;
                 delete item._lastError;
+                removeQueueItemSilently(item._queueId);
             } catch (e) {
                 // Errores de autenticación: conservar en la cola y cortar el loop.
                 // Cuando el usuario actualice el token en Config, se reintentarán.
                 if (e.authError) {
                     console.error(`[DEBUG]: Auth error en tx #${i + 1}:`, e.message);
                     authBlocked = true;
-                    // Conservar esta transacción y todas las restantes sin intentar
-                    remaining.push(item);
-                    for (let j = i + 1; j < queue.length; j++) {
-                        remaining.push(queue[j]);
-                    }
                     failedSends = queue.length - successfulSends;
                     break;
                 }
                 console.error(`[DEBUG]: Falló tx #${i + 1}:`, e.message);
                 item._lastError = e.message || __('sync.failed');
-                remaining.push(item);
+                updateQueueItem(item);
                 failedSends++;
             }
         }
 
-        window.FFPWA.storage.set(QUEUE_STORAGE_KEY, JSON.stringify(remaining));
         isSyncing = false;
 
         let message = '';
         if (authBlocked) {
             message += '🔐 ' + __('sync.auth_blocked') + ' ';
-            window.FFPWA.updateStatus('server_down');
-            fireflyServerAvailable = false;
+            window.FFPWA.updateStatus('auth_error');
         }
         if (successfulSends > 0) {
             message += __('sync.sent', { count: successfulSends }) + ' ';
@@ -682,10 +758,9 @@
             showStatusMessage(message, 'success');
         }
 
-        // Si la cola quedó vacía, detener health check
-        if (remaining.length === 0 && healthCheckIntervalId) {
+        if (getQueue().length === 0 && healthCheckIntervalId) {
             stopFireflyHealthCheck();
-        } else if (remaining.length > 0) {
+        } else if (getQueue().length > 0) {
             // Si quedaron items pendientes, asegurar health check activo para reintentar
             startFireflyHealthCheck();
         }
@@ -805,7 +880,7 @@
         try {
             transactionPayload = await buildTransactionPayload();
         } catch (error) {
-            showStatusMessage('❌ ' + error.message, 'error');
+            showStatusMessage(error.message, 'error');
             return;
         }
 
@@ -813,7 +888,12 @@
         if (btn) { btn.disabled = true; btn.textContent = __('transaction.submit_sending'); }
 
         // Siempre encolar — la UI se libera al instante.
-        queueTransaction(transactionPayload);
+        const queued = queueTransaction(transactionPayload);
+        if (!queued) {
+            if (btn) { btn.disabled = false; btn.textContent = __('transaction.submit_btn'); }
+            return;
+        }
+        clearEditingQueueItem();
         resetTransactionForm();
         if (btn) { btn.disabled = false; btn.textContent = __('transaction.submit_btn'); }
 

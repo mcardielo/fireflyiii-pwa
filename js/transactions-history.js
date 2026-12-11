@@ -55,6 +55,10 @@
         return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     }
 
+    function getTodayUTC() {
+        return new Date().toISOString().slice(0, 10);
+    }
+
     function fetchTransactions(page) {
         var url = window.FFPWA.config.url;
         var token = window.FFPWA.config.token;
@@ -74,7 +78,7 @@
         } else {
             // Excluir transacciones futuras en origen: el API pagina por journals y
             // las futuras se comen el límite, dejando pocos grupos visibles.
-            params += '&end=' + getTodayISO();
+            params += '&end=' + getTodayUTC();
         }
 
         return new Promise(function(resolve, reject) {

@@ -38,6 +38,9 @@
     <!-- Mount point: screens get injected here -->
     <div id="app"></div>
 
+    <!-- Toast global -->
+    <div id="status-message" class="ios-status hidden" role="status" aria-live="polite"></div>
+
     <!-- ============================================================ -->
     <!-- SCREEN TEMPLATES -->
     <!-- ============================================================ -->
@@ -277,7 +280,6 @@
                     </div>
                     <input type="hidden" id="transaction-type" value="withdrawal">
                 </div>
-                <div id="status-message" class="ios-status hidden"></div>
                 <form id="transaction-form">
                     <div id="source-field-group" class="mb-6 field-group" data-field="source">
                         <p class="section-label" data-i18n="transaction.source_section">Cuenta Origen</p>
@@ -634,8 +636,6 @@
                                 </div>
                             </div>
                         </div>
-
-                        <div id="edit-status-message" class="ios-status hidden"></div>
 
                         <div class="sticky-footer" style="padding-left:0;padding-right:0;">
                             <button type="submit" id="history-save-btn" class="ios-btn-primary">

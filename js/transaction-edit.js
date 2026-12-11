@@ -13,6 +13,24 @@
     var editBudgets = [];
     var editCategories = [];
     var isDuplicating = false;
+    var editAutocompleteHandler = null;
+
+    function getVal(id) {
+        var el = document.getElementById(id);
+        return el ? el.value : '';
+    }
+
+    /**
+     * Muestra un mensaje al usuario desde el detalle/edición de transacción.
+     * @param {string} message Texto a mostrar (se pinta con textContent).
+     * @param {string} type 'success' | 'warning' | 'error' | 'info'
+     * @param {string} [icon] Nombre de icono en window.Icons
+     */
+    function showEditMessage(message, type, icon) {
+        if (window.FFPWA && typeof window.FFPWA.showStatusMessage === 'function') {
+            window.FFPWA.showStatusMessage(message, type, icon);
+        }
+    }
 
     /* ─── Public entry point ─── */
 
@@ -64,7 +82,7 @@
 
             showTransactionDetail(tx, { reconciled: reconciled });
         }).catch(function(err) {
-            window.FFPWA.showStatusMessage('❌ ' + err.message, 'error');
+            window.FFPWA.showStatusMessage(err.message, 'error');
         });
     };
 
@@ -224,9 +242,6 @@
 
         var editForm = document.getElementById('history-edit-form');
         if (editForm) editForm.classList.remove('hidden');
-        var editStatusMsg = document.getElementById('edit-status-message');
-        if (editStatusMsg) editStatusMsg.classList.add('hidden');
-
         if (reconciled) {
             populateForm(tx, { readOnly: true });
             if (window.i18nTranslateDOM) window.i18nTranslateDOM();
@@ -348,23 +363,28 @@
         // Save button and status
         var saveBtn = document.getElementById('history-save-btn');
         if (saveBtn) saveBtn.classList.toggle('hidden', readOnly);
-        var editStatusMsg = document.getElementById('edit-status-message');
-        if (editStatusMsg) editStatusMsg.classList.add('hidden');
     }
 
     /* ─── Build update payload ─── */
 
     function buildUpdatePayload(tx) {
         var transactionType = tx.type || 'withdrawal';
-        var getVal = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };
         var sourceId = getVal('edit-source-account-id') || null;
         var sourceName = getVal('edit-source-account-name') || getVal('edit-source-account') || '';
         var destId = getVal('edit-dest-account-id') || null;
         var destName = getVal('edit-dest-account-name') || getVal('edit-dest-account') || '';
         var dateVal = getVal('edit-date') || '';
         var timeVal = getVal('edit-time') || '00:00';
-        var dateTime = dateVal + 'T' + timeVal + ':00';
-        var amount = parseFloat(getVal('edit-amount')) || 0;
+        var dateTime;
+        if (dateVal) {
+            var localDate = new Date(dateVal + 'T' + timeVal + ':00');
+            dateTime = isNaN(localDate.getTime())
+                ? (dateVal + 'T' + timeVal + ':00')
+                : localDate.toISOString();
+        } else {
+            dateTime = new Date().toISOString();
+        }
+        var amount = String(getVal('edit-amount') || '').trim().replace(',', '.');
         var foreignAmount = getVal('edit-foreign-amount');
         var foreignCurrency = getVal('edit-foreign-currency');
         var budgetId = getVal('edit-budget');
@@ -373,7 +393,7 @@
         var transaction = {
             "type": transactionType,
             "date": dateTime,
-            "amount": String(amount),
+            "amount": amount,
             "description": (getVal('edit-description') || '').trim() || __('transaction.no_description')
         };
 
@@ -390,7 +410,7 @@
         }
 
         if (foreignAmount && parseFloat(foreignAmount) > 0 && foreignCurrency) {
-            transaction.foreign_amount = String(parseFloat(foreignAmount));
+            transaction.foreign_amount = String(foreignAmount).trim().replace(',', '.');
             transaction.foreign_currency_code = foreignCurrency;
         }
 
@@ -421,12 +441,19 @@
         if (!tx) return;
         if (!isDuplicating && !currentEditGroupId) return;
 
+        var rawAmountInput = String(getVal('edit-amount') || '').trim().replace(',', '.');
+        var parsedAmount = parseFloat(rawAmountInput);
+        if (!rawAmountInput || isNaN(parsedAmount) || parsedAmount <= 0) {
+            showEditMessage(!rawAmountInput
+                ? __('transaction.error.amount_required')
+                : __('transaction.error.amount_positive'), 'error');
+            return;
+        }
+
         var payload = buildUpdatePayload(tx);
 
         var btn = document.getElementById('history-save-btn');
-        var status = document.getElementById('edit-status-message');
         if (btn) { btn.disabled = true; btn.textContent = __('transaction.submit_sending'); }
-        if (status) status.classList.add('hidden');
 
         var url = window.FFPWA.config.url;
         var token = window.FFPWA.config.token;
@@ -448,11 +475,7 @@
             timeout: 30000,
             success: function() {
                 var msg = isDuplicating ? 'history.duplicate_success' : 'history.edit_saved';
-                if (status) {
-                    status.classList.remove('hidden', 'error');
-                    status.classList.add('success');
-                    status.innerHTML = '✅ ' + __(msg);
-                }
+                showEditMessage(__(msg), 'success', 'save');
                 if (btn) { btn.disabled = false; btn.innerHTML = __('history.saved_btn'); }
                 currentEditTxData = null;
                 currentEditGroupId = null;
@@ -471,11 +494,7 @@
                 } else {
                     msg += ' (HTTP ' + xhr.status + ')';
                 }
-                if (status) {
-                    status.classList.remove('hidden', 'success');
-                    status.classList.add('error');
-                    status.innerHTML = '❌ ' + msg;
-                }
+                showEditMessage(msg, 'error');
                 if (btn) { btn.disabled = false; btn.innerHTML = __('history.save'); }
             }
         });
@@ -527,11 +546,9 @@
 
     function executeDelete() {
         var btn = document.getElementById('history-delete-btn');
-        var status = document.getElementById('edit-status-message');
         if (btn) btn.disabled = true;
         var btnLabel = btn ? btn.querySelector('[data-i18n="history.delete_btn"]') : null;
         if (btnLabel) btnLabel.textContent = __('transaction.submit_sending');
-        if (status) status.classList.add('hidden');
 
         var url = window.FFPWA.config.url;
         var token = window.FFPWA.config.token;
@@ -545,11 +562,7 @@
             },
             timeout: 15000,
             success: function() {
-                if (status) {
-                    status.classList.remove('hidden', 'error');
-                    status.classList.add('success');
-                    status.innerHTML = '🗑️ ' + __('history.delete_success');
-                }
+                showEditMessage(__('history.delete_success'), 'success', 'trash');
                 currentEditTxData = null;
                 currentEditGroupId = null;
 
@@ -568,11 +581,7 @@
                 } else {
                     msg += ' (HTTP ' + xhr.status + ')';
                 }
-                if (status) {
-                    status.classList.remove('hidden', 'success');
-                    status.classList.add('error');
-                    status.innerHTML = '❌ ' + msg;
-                }
+                showEditMessage(msg, 'error');
                 if (btn) {
                     btn.disabled = false;
                     if (btnLabel) btnLabel.textContent = __('history.delete_btn');
@@ -631,12 +640,7 @@
         }
 
         // Show hint
-        var statusMsg = document.getElementById('edit-status-message');
-        if (statusMsg) {
-            statusMsg.classList.remove('hidden', 'error');
-            statusMsg.classList.add('success');
-            statusMsg.innerHTML = '📋 ' + __('history.duplicating_hint');
-        }
+        showEditMessage(__('history.duplicating_hint'), 'info');
 
         if (window.i18nTranslateDOM) window.i18nTranslateDOM();
     }
@@ -781,7 +785,6 @@
             dropdown.classList.add('visible');
         }
 
-        // Use a namespaced handler pattern — store reference for removal
         var editHandler = function(e) {
             // Source account input
             if (e.target.id === 'edit-source-account' && (e.type === 'keyup' || (e.type === 'change' && document.activeElement === e.target))) {
@@ -850,13 +853,13 @@
         function setVal(id, val) { var el = document.getElementById(id); if (el) el.value = val; }
         function hideEl(id) { var el = document.getElementById(id); if (el) { el.classList.add('hidden'); el.classList.remove('visible'); } }
 
-        // Remove previous editTx handlers if any
-        document.removeEventListener('keyup', editHandler);
-        document.removeEventListener('change', editHandler);
-        document.removeEventListener('mousedown', editHandler);
-        document.removeEventListener('click', editHandler);
-
-        // Add fresh handlers
+        if (editAutocompleteHandler) {
+            document.removeEventListener('keyup', editAutocompleteHandler);
+            document.removeEventListener('change', editAutocompleteHandler);
+            document.removeEventListener('mousedown', editAutocompleteHandler);
+            document.removeEventListener('click', editAutocompleteHandler);
+        }
+        editAutocompleteHandler = editHandler;
         document.addEventListener('keyup', editHandler);
         document.addEventListener('change', editHandler);
         document.addEventListener('mousedown', editHandler);

@@ -166,7 +166,8 @@
 
                 let html = '<option value="">' + __('account.select_hint') + '</option>';
                 accounts.forEach(acc => {
-                    html += `<option value="${acc.id}" data-name="${acc.attributes.name}">${acc.attributes.name}</option>`;
+                    const optName = window.FFPWA.escapeHtml(acc.attributes.name || '');
+                    html += `<option value="${window.FFPWA.escapeHtml(String(acc.id))}" data-name="${optName}">${optName}</option>`;
                 });
                 select.innerHTML = html;
 
@@ -519,6 +520,10 @@
         var destMsg = document.getElementById('default-dest-message');
         if (!destArea || !destSelect) return;
 
+        var freshDestSelect = destSelect.cloneNode(false);
+        destSelect.parentNode.replaceChild(freshDestSelect, destSelect);
+        destSelect = freshDestSelect;
+
         // Setear toggles según visibilidad guardada
         var toggleSource = document.getElementById('toggle-field-source');
         var toggleDest = document.getElementById('toggle-field-dest');
@@ -633,7 +638,8 @@
                     }
                     var html = '<option value="">' + (window.__ && window.__('account.select_hint') || 'Selecciona...') + '</option>';
                     accounts.forEach(function(acc) {
-                        html += '<option value="' + acc.id + '" data-name="' + (window.FFPWA.escapeHtml(acc.attributes.name)) + '">' + window.FFPWA.escapeHtml(acc.attributes.name) + '</option>';
+                        var optName = window.FFPWA.escapeHtml(acc.attributes.name || '');
+                        html += '<option value="' + window.FFPWA.escapeHtml(String(acc.id)) + '" data-name="' + optName + '">' + optName + '</option>';
                     });
                     destSelect.innerHTML = html;
 
@@ -872,9 +878,6 @@
             if (queue[i]._queueId === queueId) { item = queue[i]; break; }
         }
         if (!item) return;
-
-        // Sacar de la cola para evitar reintentos/duplicados mientras se edita
-        if (window.FFPWA.removeQueueItem) window.FFPWA.removeQueueItem(queueId);
 
         // Ir a la pantalla de registro
         if (window.switchTab) window.switchTab('record');

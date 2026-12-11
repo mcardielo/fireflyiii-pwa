@@ -94,6 +94,43 @@
         });
     }
 
+    /**
+     * GET /api/v1/accounts/{id} — devuelve la cuenta sin importar su tipo
+     * (asset, liabilities, expense, revenue...).
+     */
+    function fetchAccountById(accountId) {
+        var url = window.FFPWA.config.url;
+        var token = window.FFPWA.config.token;
+
+        if (!url || !token) {
+            return Promise.reject(new Error(__('accounts.error_not_configured')));
+        }
+
+        return new Promise(function(resolve, reject) {
+            window.FFPWA.http({
+                url: url + '/api/v1/accounts/' + accountId,
+                method: 'GET',
+                headers: {
+                    'Authorization': 'Bearer ' + token,
+                    'Content-Type': 'application/json'
+                },
+                dataType: 'json',
+                timeout: 15000,
+                success: function(response) {
+                    // AccountSingle: { data: { id, type, attributes } }
+                    resolve((response && response.data) || null);
+                },
+                error: function(xhr) {
+                    var msg = __('accounts.error_fetch');
+                    if (xhr.status === 401) msg += ' ' + __('setup.token_401');
+                    else if (xhr.status === 0) msg += ' ' + __('setup.no_connection');
+                    else msg += ' (HTTP ' + xhr.status + ')';
+                    reject(new Error(msg));
+                }
+            });
+        });
+    }
+
     function fetchLiabilityAccounts() {
         var url = window.FFPWA.config.url;
         var token = window.FFPWA.config.token;
@@ -606,13 +643,14 @@
         var id = currentAccount.id;
         return Promise.all([
             fetchTransactions(id, 1).then(renderTransactions),
-            fetchAssetAccounts().then(function(assets) {
-                var acc = assets.find(function(a) { return String(a.id) === String(id); });
+            fetchAccountById(id).then(function(acc) {
                 if (acc) {
                     accountsMap[id] = acc;
                     currentAccount = acc;
                     updateDetailBalance(acc);
                 }
+            }).catch(function(err) {
+                console.warn('[DETAIL] No se pudo refrescar el saldo de la cuenta:', err && err.message);
             })
         ]).then(function() { return undefined; }).catch(handleDetailError);
     };

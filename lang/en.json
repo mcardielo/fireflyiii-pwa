@@ -39,6 +39,7 @@
     "nav.online": "● Online",
     "nav.offline": "● Offline",
     "nav.server_down": "● Server unavailable",
+    "nav.auth_error": "🔑 Invalid token",
     "nav.server_checking": "(checking...)",
 
     "transaction.type": "Transaction Type",
@@ -92,16 +93,16 @@
 
     "sync.queued": "Transaction saved locally. It will sync when connection is restored.",
     "sync.progress": "Syncing {count} transaction(s)...",
-    "sync.sent": "✅ {count} transaction(s) sent.",
-    "sync.failed": "⚠️ {count} failed and will be retried.",
-    "sync.complete": "🔄 Sync complete.",
+    "sync.sent": "{count} transaction(s) sent.",
+    "sync.failed": "{count} failed and will be retried.",
+    "sync.complete": "Sync complete.",
     "sync.queue_empty": "Sync queue is empty.",
     "sync.queue_full": "Queue full. Try again later.",
     "sync.fail_no_connection": "Sync failed: No connection.",
     "sync.auth_blocked": "Invalid or expired token. Update your token in ⚙️ Settings to send pending transactions.",
 
-    "status.new_account_warning": "⚠️ Warning: The option to create a new account ({field}) has been selected.",
-    "status.accounts_system_ok": "✅ Account system active. Accounts loaded: {count}.",
+    "status.new_account_warning": "Warning: The option to create a new account ({field}) has been selected.",
+    "status.accounts_system_ok": "Account system active. Accounts loaded: {count}.",
     "status.accounts_system_fail": "🔴 No accounts found. Autocomplete is inactive. Connect to the internet to sync.",
 
     "currency.loading_rate": "Getting exchange rate...",

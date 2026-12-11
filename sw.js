@@ -1,4 +1,4 @@
-const CACHE_NAME = 'firefly-pwa-v2.46';
+const CACHE_NAME = 'firefly-pwa-v2.47';
 const ASSETS_TO_CACHE = [
     './',
     'index.html',

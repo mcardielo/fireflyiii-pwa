@@ -39,6 +39,7 @@
     "nav.online": "● Online",
     "nav.offline": "● Offline",
     "nav.server_down": "● Servidor no disponible",
+    "nav.auth_error": "🔑 Token inválido",
     "nav.server_checking": "(verificando...)",
 
     "transaction.type": "Tipo de Transacción",
@@ -92,16 +93,16 @@
 
     "sync.queued": "Transacción guardada localmente. Se sincronizará cuando haya conexión.",
     "sync.progress": "Sincronizando {count} transacciones...",
-    "sync.sent": "✅ {count} transacción(es) enviada(s).",
-    "sync.failed": "⚠️ {count} fallaron y serán reintentadas.",
-    "sync.complete": "🔄 Sincronización completada.",
+    "sync.sent": "{count} transacción(es) enviada(s).",
+    "sync.failed": "{count} fallaron y serán reintentadas.",
+    "sync.complete": "Sincronización completada.",
     "sync.queue_empty": "Cola de sincronización vacía.",
     "sync.queue_full": "Cola llena. Reintenta más tarde.",
     "sync.fail_no_connection": "Intento de sincronización fallido: No hay conexión.",
     "sync.auth_blocked": "Token inválido o expirado. Actualiza tu token en ⚙️ Config para enviar las transacciones pendientes.",
 
-    "status.new_account_warning": "⚠️ Atención: Se ha seleccionado la opción de crear una nueva cuenta ({field}).",
-    "status.accounts_system_ok": "✅ Sistema de cuentas activo. Cuentas cargadas: {count}.",
+    "status.new_account_warning": "Atención: Se ha seleccionado la opción de crear una nueva cuenta ({field}).",
+    "status.accounts_system_ok": "Sistema de cuentas activo. Cuentas cargadas: {count}.",
     "status.accounts_system_fail": "🔴 No se encontraron cuentas. El autocompletado está inactivo. Conéctate a internet para sincronizar.",
 
     "currency.loading_rate": "Obteniendo tipo de cambio...",

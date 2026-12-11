@@ -19,6 +19,12 @@
         var headers = opts.headers || {};
         var body = null;
         var timeout = opts.timeout || 30000;
+        var completeCalled = false;
+        function callComplete(xhrLike) {
+            if (completeCalled) return;
+            completeCalled = true;
+            if (opts.complete) opts.complete(xhrLike);
+        }
 
         // Build body
         if (opts.data) {
@@ -128,21 +134,13 @@
             if (opts.error && !err.errorNotified) {
                 opts.error(lastXhr, textStatus, err);
             }
-            // Ensure complete callback is always called for error cases
-            if (opts.complete) {
-                opts.complete(lastXhr);
-            }
+            err.completeXhr = lastXhr;
             throw err;
         }).then(function(data) {
-            if (opts.complete) {
-                opts.complete(lastXhr || { status: 200 });
-            }
+            callComplete(lastXhr || { status: 200 });
             return data;
         }, function(err) {
-            // Ensure complete callback is called even when promise rejects
-            if (opts.complete) {
-                opts.complete({ status: 0 });
-            }
+            callComplete((err && err.completeXhr) || { status: 0 });
             throw err;
         });
     };
